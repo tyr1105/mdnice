@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MarkdownNice — Markdown编辑器一键排版</title>
+<meta name="description" content="免费在线Markdown编辑器，支持微信/知乎/掘金等多种排版风格，一键复制富文本。">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11"></script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;background:#1a1a2e;color:#e0e0e0}
+.editor-area{width:100%;height:100%;background:#16213e;color:#e0e0e0;border:none;padding:20px;font-family:'JetBrains Mono',monospace;font-size:14px;line-height:1.8;resize:none;outline:none}
+.preview-wrap{padding:20px;overflow-y:auto;height:100%;background:#fff}
+.toolbar-btn{padding:6px 10px;border:none;border-radius:4px;cursor:pointer;font-size:13px;background:#0f3460;color:#e0e0e0;transition:.15s}
+.toolbar-btn:hover{background:#1a5276}
+.toolbar-btn.active{background:#e94560;color:#fff}
+</style>
+</head>
+<body>
+<div class="flex flex-col h-screen">
+  <div class="flex items-center justify-between px-4 py-2 bg-[#0f3460] border-b border-[#1a3a5c] select-none">
+    <div class="flex items-center gap-3"><span class="text-xl">📝</span><span class="font-bold text-white">MarkdownNice</span></div>
+    <div class="flex items-center gap-2">
+      <select id="themeSelect" class="bg-[#16213e] text-white border border-[#1a3a5c] rounded px-2 py-1 text-sm" onchange="changeTheme(this.value)">
+        <option value="wechat">微信绿</option><option value="zhihu">知乎蓝</option><option value="juejin">掘金橙</option>
+        <option value="elegant">优雅紫</option><option value="fresh">清新绿</option><option value="warm">暖红色</option>
+        <option value="dark">暗黑风</option><option value="simple">简约白</option>
+      </select>
+      <button onclick="copyRichText()" class="toolbar-btn active">📋 一键复制</button>
+      <button onclick="exportHTML()" class="toolbar-btn">💾 导出HTML</button>
+    </div>
+  </div>
+  <div class="flex items-center gap-1 px-4 py-1 bg-[#0f3460] border-b border-[#1a3a5c]">
+    <button class="toolbar-btn" onclick="insertMd('**','**')">B 加粗</button>
+    <button class="toolbar-btn" onclick="insertMd('*','*')">I 斜体</button>
+    <button class="toolbar-btn" onclick="insertLine('## ')">H 标题</button>
+    <button class="toolbar-btn" onclick="insertLine('- ')">• 列表</button>
+    <button class="toolbar-btn" onclick="insertLine('1. ')">1. 有序</button>
+    <button class="toolbar-btn" onclick="insertLine('> ')">" 引用</button>
+    <button class="toolbar-btn" onclick="insertMd('\n```\n','\n```\n')">{} 代码</button>
+    <button class="toolbar-btn" onclick="insertMd('[','](url)')">🔗 链接</button>
+    <button class="toolbar-btn" onclick="insertMd('![alt](',')')">🖼 图片</button>
+    <button class="toolbar-btn" onclick="insertLine('---')">— 分割线</button>
+    <button class="toolbar-btn" onclick="insertMd('| 列1 | 列2 |\n|---|---|\n| ',' |\n|  |  |\n')">表格</button>
+    <span class="ml-auto text-xs text-slate-400" id="wordCount">0 字</span>
+  </div>
+  <div class="flex flex-1 overflow-hidden">
+    <div class="w-1/2 border-r border-[#1a3a5c] flex flex-col">
+      <div class="px-3 py-1 text-xs text-slate-500 bg-[#0d1b36]">Markdown 输入</div>
+      <textarea class="editor-area flex-1" id="editor" oninput="render()" placeholder="在此输入 Markdown..."></textarea>
+    </div>
+    <div class="w-1/2 flex flex-col">
+      <div class="px-3 py-1 text-xs text-slate-500 bg-[#f5f5f5]">预览</div>
+      <div class="preview-wrap flex-1" id="preview"></div>
+    </div>
+  </div>
+</div>
+<div id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid #334155;padding:10px 20px;border-radius:10px;font-size:14px;z-index:999;opacity:0;transition:.3s;pointer-events:none;color:#fff"></div>
+<script>
+var themes={
+wechat:{bg:'#fff',color:'#333',h2:'border-bottom:2px solid #07c160;padding-bottom:8px;color:#07c160',p:'line-height:2;font-size:15px;color:#333',blockquote:'border-left:3px solid #07c160;background:#f0fdf4;padding:10px 15px;color:#333',code:'background:#f0fdf4;color:#07c160;padding:2px 6px;border-radius:3px',strong:'color:#07c160',a:'color:#07c160'},
+zhihu:{bg:'#fff',color:'#1a1a1a',h2:'border-bottom:2px solid #0066ff;padding-bottom:8px;color:#1a1a1a',p:'line-height:1.8;font-size:15px;color:#1a1a1a',blockquote:'border-left:3px solid #0066ff;background:#f0f7ff;padding:10px 15px;color:#555',code:'background:#f0f7ff;color:#0066ff;padding:2px 6px;border-radius:3px',strong:'color:#0066ff',a:'color:#0066ff'},
+juejin:{bg:'#fff',color:'#333',h2:'border-bottom:2px solid #f7423e;padding-bottom:8px;color:#1d2129',p:'line-height:1.8;font-size:15px;color:#333',blockquote:'border-left:3px solid #f7423e;background:#fff5f5;padding:10px 15px;color:#555',code:'background:#fff5f5;color:#f7423e;padding:2px 6px;border-radius:3px',strong:'color:#f7423e',a:'color:#f7423e'},
+elegant:{bg:'#fff',color:'#333',h2:'border-bottom:2px solid #8b5cf6;padding-bottom:8px;color:#6d28d9',p:'line-height:2;font-size:15px;color:#374151',blockquote:'border-left:3px solid #8b5cf6;background:#f5f3ff;padding:10px 15px;color:#555',code:'background:#f5f3ff;color:#7c3aed;padding:2px 6px;border-radius:3px',strong:'color:#7c3aed',a:'color:#7c3aed'},
+fresh:{bg:'#fff',color:'#333',h2:'border-bottom:2px solid #10b981;padding-bottom:8px;color:#047857',p:'line-height:2;font-size:15px;color:#374151',blockquote:'border-left:3px solid #10b981;background:#ecfdf5;padding:10px 15px;color:#555',code:'background:#ecfdf5;color:#059669;padding:2px 6px;border-radius:3px',strong:'color:#059669',a:'color:#059669'},
+warm:{bg:'#fff',color:'#333',h2:'border-bottom:2px solid #ef4444;padding-bottom:8px;color:#b91c1c',p:'line-height:2;font-size:15px;color:#374151',blockquote:'border-left:3px solid #ef4444;background:#fef2f2;padding:10px 15px;color:#555',code:'background:#fef2f2;color:#dc2626;padding:2px 6px;border-radius:3px',strong:'color:#dc2626',a:'color:#dc2626'},
+dark:{bg:'#1a1a2e',color:'#e0e0e0',h2:'border-bottom:2px solid #e94560;padding-bottom:8px;color:#e94560',p:'line-height:1.8;font-size:15px;color:#e0e0e0',blockquote:'border-left:3px solid #e94560;background:#16213e;padding:10px 15px;color:#e0e0e0',code:'background:#16213e;color:#e94560;padding:2px 6px;border-radius:3px',strong:'color:#e94560',a:'color:#e94560'},
+simple:{bg:'#fff',color:'#333',h2:'border-bottom:1px solid #e5e7eb;padding-bottom:8px;color:#111',p:'line-height:1.8;font-size:15px;color:#333',blockquote:'border-left:3px solid #d1d5db;background:#f9fafb;padding:10px 15px;color:#555',code:'background:#f3f4f6;color:#1d4ed8;padding:2px 6px;border-radius:3px',strong:'color:#111',a:'color:#1d4ed8'}
+};
+
+function applyTheme(name){
+  var t=themes[name]||themes.wechat;
+  var s=document.getElementById('themeStyle');
+  if(!s){s=document.createElement('style');s.id='themeStyle';document.head.appendChild(s)}
+  var pw=document.getElementById('preview');
+  pw.style.background=t.bg;pw.style.color=t.color;
+  s.textContent='#preview h2{'+t.h2+'}#preview p{'+t.p+'}#preview blockquote{'+t.blockquote+'}#preview code{'+t.code+'}#preview strong{'+t.strong+'}#preview a{'+t.a+'}#preview h1{color:'+t.h2.match(/color:([^;]+)/)?.[1]+';font-size:24px;margin:20px 0 10px}#preview h3{font-size:18px;margin:16px 0 8px}#preview ul,#preview ol{padding-left:20px;margin:8px 0}#preview li{margin:4px 0}#preview hr{border:none;border-top:1px solid #e5e7eb;margin:16px 0}#preview img{max-width:100%;border-radius:4px}#preview table{border-collapse:collapse;width:100%;margin:12px 0}#preview th,#preview td{border:1px solid #e5e7eb;padding:8px 12px;text-align:left}#preview th{background:#f9fafb}#preview pre{background:#f6f8fa;padding:12px;border-radius:6px;overflow-x:auto}#preview pre code{background:none;padding:0}';
+}
+
+function changeTheme(v){applyTheme(v);render()}
+
+function render(){
+  var md=document.getElementById('editor').value;
+  document.getElementById('preview').innerHTML=marked.parse(md);
+  var text=document.getElementById('preview').innerText||'';
+  document.getElementById('wordCount').textContent=text.length+' 字';
+  localStorage.setItem('mdnice_content',md);
+  localStorage.setItem('mdnice_theme',document.getElementById('themeSelect').value);
+}
+
+function insertMd(before,after){
+  var e=document.getElementById('editor'),s=e.selectionStart,end=e.selectionEnd,t=e.value;
+  e.value=t.substring(0,s)+before+t.substring(s,end)+after+t.substring(end);
+  e.focus();e.selectionStart=s+before.length;e.selectionEnd=end+before.length;render()
+}
+function insertLine(prefix){
+  var e=document.getElementById('editor'),s=e.selectionStart,t=e.value;
+  var lineStart=t.lastIndexOf('\n',s-1)+1;
+  e.value=t.substring(0,lineStart)+prefix+t.substring(lineStart);
+  e.focus();e.selectionStart=s+prefix.length;e.selectionEnd=s+prefix.length;render()
+}
+
+function copyRichText(){
+  var html=document.getElementById('preview').innerHTML;
+  var blob=new Blob([html],{type:'text/html'});
+  var item=new ClipboardItem({'text/html':blob,'text/plain':new Blob([document.getElementById('preview').innerText],{type:'text/plain'})});
+  navigator.clipboard.write([item]).then(function(){showToast('已复制富文本，可直接粘贴到微信公众号/知乎编辑器')}).catch(function(){
+    var sel=window.getSelection();var range=document.createRange();range.selectNodeContents(document.getElementById('preview'));sel.removeAllRanges();sel.addRange(range);
+    document.execCommand('copy');sel.removeAllRanges();showToast('已复制！')
+  })
+}
+
+function exportHTML(){
+  var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>MarkdownNice导出</title></head><body>'+document.getElementById('preview').innerHTML+'</body></html>';
+  var blob=new Blob([html],{type:'text/html'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mdnice-export.html';a.click();showToast('已导出HTML文件')
+}
+
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.style.opacity='1';setTimeout(function(){t.style.opacity='0'},2500)}
+
+// Init
+marked.setOptions({highlight:function(code,lang){if(lang&&hljs.getLanguage(lang)){return hljs.highlight(code,{language:lang}).value}return hljs.highlightAuto(code).value},breaks:true,gfm:true});
+var saved=localStorage.getItem('mdnice_content');
+if(saved){document.getElementById('editor').value=saved}
+var savedTheme=localStorage.getItem('mdnice_theme')||'wechat';
+document.getElementById('themeSelect').value=savedTheme;
+applyTheme(savedTheme);render();
+</script>
+</body>
+</html>
